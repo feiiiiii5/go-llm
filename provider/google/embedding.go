@@ -11,6 +11,7 @@ import (
 	"fmt"
 
 	"github.com/tdrn-org/go-llm"
+	"github.com/tdrn-org/go-llm/internal/embedding"
 	"google.golang.org/genai"
 )
 
@@ -33,6 +34,9 @@ func (e *TextEmbedder) ModelID() llm.ModelID {
 }
 
 func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+	if len(texts) == 0 {
+		return &llm.EmbedResponse{Embeddings: [][]float32{}, ModelID: e.ModelID()}, nil
+	}
 	contents := make([]*genai.Content, 0, len(texts))
 	for _, text := range texts {
 		contents = append(contents, genai.NewContentFromText(text, genai.RoleUser))
@@ -48,13 +52,16 @@ func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedRes
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via Google GenAI provider (cause: %w)", err)
 	}
-	embeddings := make([][]float32, 0, len(rsp.Embeddings))
-	for _, embedding := range rsp.Embeddings {
-		embeddings = append(embeddings, embedding.Values)
+	embeddings := make([][]float32, len(rsp.Embeddings))
+	for i, item := range rsp.Embeddings {
+		if item != nil {
+			embeddings[i] = item.Values
+		}
 	}
-	response := &llm.EmbedResponse{
-		Embeddings: embeddings,
-		ModelID:    llm.ModelID{ProviderName: ProviderNameGoogle, ID: e.model},
+	dimension, err := embedding.Dimension(embeddings, len(texts))
+	if err != nil {
+		return nil, fmt.Errorf("invalid Google GenAI embedding response: %w", err)
 	}
-	return response, nil
+	modelID := e.ModelID()
+	return &llm.EmbedResponse{Embeddings: embeddings, Dimension: dimension, ModelID: modelID}, nil
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/ollama/ollama/api"
 	"github.com/tdrn-org/go-llm"
+	"github.com/tdrn-org/go-llm/internal/embedding"
 )
 
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
@@ -33,6 +34,9 @@ func (e *TextEmbedder) ModelID() llm.ModelID {
 }
 
 func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+	if len(texts) == 0 {
+		return &llm.EmbedResponse{Embeddings: [][]float32{}, ModelID: e.ModelID()}, nil
+	}
 	req := &api.EmbedRequest{
 		Model:      e.model,
 		Input:      texts,
@@ -42,9 +46,14 @@ func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedRes
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via Ollama provider (cause: %w)", err)
 	}
-	response := &llm.EmbedResponse{
-		Embeddings: rsp.Embeddings,
-		ModelID:    llm.ModelID{ProviderName: e.provider.name, ID: rsp.Model},
+	embeddings := rsp.Embeddings
+	dimension, err := embedding.Dimension(embeddings, len(texts))
+	if err != nil {
+		return nil, fmt.Errorf("invalid Ollama embedding response: %w", err)
 	}
-	return response, nil
+	modelID := e.ModelID()
+	if model := rsp.Model; model != "" {
+		modelID.ID = model
+	}
+	return &llm.EmbedResponse{Embeddings: embeddings, Dimension: dimension, ModelID: modelID}, nil
 }

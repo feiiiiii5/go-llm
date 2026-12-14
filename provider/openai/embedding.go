@@ -12,6 +12,7 @@ import (
 
 	"github.com/sashabaranov/go-openai"
 	"github.com/tdrn-org/go-llm"
+	"github.com/tdrn-org/go-llm/internal/embedding"
 )
 
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
@@ -33,6 +34,9 @@ func (e *TextEmbedder) ModelID() llm.ModelID {
 }
 
 func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+	if len(texts) == 0 {
+		return &llm.EmbedResponse{Embeddings: [][]float32{}, ModelID: e.ModelID()}, nil
+	}
 	rsp, err := e.provider.client.CreateEmbeddings(ctx, openai.EmbeddingRequest{
 		Input:      texts,
 		Model:      openai.EmbeddingModel(e.model),
@@ -41,13 +45,25 @@ func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedRes
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via OpenAI provider (cause: %w)", err)
 	}
-	embeddings := make([][]float32, 0, len(rsp.Data))
-	for _, embedding := range rsp.Data {
-		embeddings = append(embeddings, embedding.Embedding)
+	if len(rsp.Data) != len(texts) {
+		return nil, fmt.Errorf("OpenAI returned %d embeddings for %d inputs", len(rsp.Data), len(texts))
 	}
-	response := &llm.EmbedResponse{
-		Embeddings: embeddings,
-		ModelID:    llm.ModelID{ProviderName: ProviderNameOpenAI, ID: string(rsp.Model)},
+	embeddings := make([][]float32, len(texts))
+	seen := make([]bool, len(texts))
+	for _, item := range rsp.Data {
+		if item.Index < 0 || item.Index >= len(texts) || seen[item.Index] {
+			return nil, fmt.Errorf("OpenAI returned an invalid or duplicate embedding index %d", item.Index)
+		}
+		seen[item.Index] = true
+		embeddings[item.Index] = item.Embedding
 	}
-	return response, nil
+	dimension, err := embedding.Dimension(embeddings, len(texts))
+	if err != nil {
+		return nil, fmt.Errorf("invalid OpenAI embedding response: %w", err)
+	}
+	modelID := e.ModelID()
+	if model := string(rsp.Model); model != "" {
+		modelID.ID = model
+	}
+	return &llm.EmbedResponse{Embeddings: embeddings, Dimension: dimension, ModelID: modelID}, nil
 }
