@@ -4,11 +4,8 @@ package embedding
 import "fmt"
 
 // Dimension checks that every input has a nonempty vector of the same size.
-func Dimension(embeddings [][]float32, count int) (int, error) {
-	if len(embeddings) != count {
-		return 0, fmt.Errorf("expected %d embeddings, received %d", count, len(embeddings))
-	}
-	if count == 0 {
+func Dimension(embeddings [][]float32) (int, error) {
+	if len(embeddings) == 0 {
 		return 0, nil
 	}
 	dimension := len(embeddings[0])

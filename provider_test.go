@@ -106,3 +106,18 @@ func newOpenAIProvider(t *testing.T) llm.Provider {
 	require.NoError(t, err)
 	return provider
 }
+
+func TestModelCapabilities(t *testing.T) {
+	var capabilities llm.ModelCapabilities
+	require.False(t, capabilities.Have(llm.ModelCapabilityEmbed))
+	require.False(t, capabilities.Have(llm.ModelCapabilityVision))
+	require.Equal(t, "[ ]", capabilities.String())
+	capabilities.Set(llm.ModelCapabilityEmbed)
+	require.True(t, capabilities.Have(llm.ModelCapabilityEmbed))
+	require.False(t, capabilities.Have(llm.ModelCapabilityVision))
+	require.Equal(t, "[ embed ]", capabilities.String())
+	capabilities.Set(llm.ModelCapabilityVision)
+	require.True(t, capabilities.Have(llm.ModelCapabilityVision))
+	require.True(t, capabilities.Have(llm.ModelCapabilityVision))
+	require.Equal(t, "[ embed, vision ]", capabilities.String())
+}

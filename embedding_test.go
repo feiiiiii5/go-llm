@@ -15,15 +15,15 @@ import (
 
 func TestOllamaServerEmbedder(t *testing.T) {
 	provider := newOllamaServerProvider(t)
-	testEmbedder(t, provider, "nomic-embed-text", 768)
+	testTextEmbedder(t, provider, "nomic-embed-text", 768)
 }
 
 func TestGoogleEmbedder(t *testing.T) {
 	provider := newGoogleProvider(t)
-	testEmbedder(t, provider, "models/gemini-embedding-001", 3072)
+	testTextEmbedder(t, provider, "models/gemini-embedding-001", 3072)
 }
 
-func testEmbedder(t *testing.T, provider llm.Provider, model string, dimension int) {
+func testTextEmbedder(t *testing.T, provider llm.Provider, model string, dimension int) {
 	if model == "" {
 		return
 	}

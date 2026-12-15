@@ -11,12 +11,15 @@ import (
 	"fmt"
 
 	"github.com/tdrn-org/go-llm"
+	"google.golang.org/genai"
 )
 
+// See [llm.Provider.ProviderName]
 func (p *Provider) ProviderName() llm.ProviderName {
 	return ProviderNameGoogle
 }
 
+// See [llm.Provider.ListModels]
 func (p *Provider) ListModels(ctx context.Context) (llm.ModelInfos, error) {
 	allModels := p.client.Models.All(ctx)
 	models := make(llm.ModelInfos, 0)
@@ -24,12 +27,27 @@ func (p *Provider) ListModels(ctx context.Context) (llm.ModelInfos, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to list Google GenAI provider models (cause: %w)", err)
 		}
-		models = append(models, llm.ModelInfo{
-			ProviderName: ProviderNameGoogle,
-			ID:           model.Name,
-			Name:         model.DisplayName,
-		})
+		models = append(models, modelToModelInfo(model))
 	}
 	models.Sort()
 	return models, nil
+}
+
+func modelToModelInfo(model *genai.Model) llm.ModelInfo {
+	name := model.DisplayName
+	if name == "" {
+		name = model.Name
+	}
+	var capabilities llm.ModelCapabilities
+	for _, supportedAction := range model.SupportedActions {
+		switch supportedAction {
+		case "embedContent":
+			capabilities.Set(llm.ModelCapabilityEmbed)
+		}
+	}
+	return llm.ModelInfo{
+		ModelID:      newModelID(model.Name),
+		Name:         name,
+		Capabilities: capabilities,
+	}
 }

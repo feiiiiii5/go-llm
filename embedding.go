@@ -10,16 +10,28 @@ import (
 	"context"
 )
 
+// EmbedResponse defines the result of an embed call.
 type EmbedResponse struct {
+	// Embeddings contains the LLM generated embeddings.
 	Embeddings [][]float32
 	// Dimension is the actual vector length, or zero for an empty batch.
 	Dimension int
-	// ModelID identifies the returned model, or the requested model when the provider does not supply an ID.
+	// ModelID identifies the returned model, or the requested model when
+	// the provider does not supply an ID.
 	ModelID ModelID
 }
 
+// EmptyEmbedResponse creates an empty [EmbedResponse] for the given model id.
+func EmptyEmbedResponse(modelID ModelID) *EmbedResponse {
+	return &EmbedResponse{Embeddings: [][]float32{}, ModelID: modelID}
+}
+
+// TextEmbedder defines the interface for a text embedding generator.
 type TextEmbedder interface {
+	// Provider gets the [Provider] of this instance.
 	Provider() Provider
+	// ModelID gets the model id used for this instance.
 	ModelID() ModelID
+	// Embed generates the embeddings for the given input.
 	Embed(ctx context.Context, texts []string) (*EmbedResponse, error)
 }

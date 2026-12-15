@@ -4,10 +4,10 @@
 // This software may be modified and distributed under the terms
 // of the MIT license. See the LICENSE file for details.
 
+// Package ollama implements access to Ollama LLM services (server or cloud based).
 package ollama
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -16,16 +16,12 @@ import (
 	"github.com/tdrn-org/go-llm"
 )
 
-var ErrMissingAPIKey error = errors.New("missing API key")
-
-// DefaultCloudURL defines the default base URL for Ollama Cloud access.
-var DefaultCloudURL *url.URL = func() *url.URL {
-	defaultCloudURL, err := url.Parse("https://ollama.com")
-	if err != nil {
-		panic(err)
-	}
-	return defaultCloudURL
-}()
+const (
+	// ProviderNameOllamaServer defines the Ollama Server provider name (ollama-server).
+	ProviderNameOllamaServer llm.ProviderName = "ollama-server"
+	// ProviderNameOllamaCloud defines the Ollama Cloud provider name (ollama-cloud).
+	ProviderNameOllamaCloud llm.ProviderName = "ollama-cloud"
+)
 
 // DefaultServerURL defines the default base URL for Ollama Server access.
 var DefaultServerURL *url.URL = func() *url.URL {
@@ -36,26 +32,41 @@ var DefaultServerURL *url.URL = func() *url.URL {
 	return defaultServerURL
 }()
 
-const (
-	ProviderNameOllamaServer llm.ProviderName = "ollama-server"
-	ProviderNameOllamaCloud  llm.ProviderName = "ollama-cloud"
-)
+// DefaultCloudURL defines the default base URL for Ollama Cloud access.
+var DefaultCloudURL *url.URL = func() *url.URL {
+	defaultCloudURL, err := url.Parse("https://ollama.com")
+	if err != nil {
+		panic(err)
+	}
+	return defaultCloudURL
+}()
 
+// Provider implements the access to Ollama LLM services.
 type Provider struct {
 	name   llm.ProviderName
 	client *api.Client
 	logger *slog.Logger
 }
 
-func NewServerProvider(baseURL *url.URL, apiKey string) (*Provider, error) {
-	return newProvider(ProviderNameOllamaServer, baseURL, apiKey), nil
+func (p *Provider) newModelID(id string) llm.ModelID {
+	return llm.ModelID{ProviderName: p.name, ID: id}
 }
 
+// NewServerProvider creates a new [Provider] for accessing Ollama Server based
+// LLM services via the given URL and API key. If no URL is given, [DefaultServerURL]
+// is used. Whether the API key is required, depends on the server configuration.
+func NewServerProvider(baseURL *url.URL, apiKey string) (*Provider, error) {
+	return newProvider(ProviderNameOllamaServer, defaultBaseURL(baseURL, DefaultServerURL), apiKey), nil
+}
+
+// NewCloudProvider creates a new [Provider] for accessing Ollama Cloud based
+// LLM services via the given URL and API key. If no URL is given, [DefaultCloudURL]
+// is used.
 func NewCloudProvider(baseURL *url.URL, apiKey string) (*Provider, error) {
 	if apiKey == "" {
-		return nil, ErrMissingAPIKey
+		return nil, llm.ErrMissingAPIKey
 	}
-	return newProvider(ProviderNameOllamaCloud, baseURL, apiKey), nil
+	return newProvider(ProviderNameOllamaCloud, defaultBaseURL(baseURL, DefaultCloudURL), apiKey), nil
 }
 
 func newProvider(name llm.ProviderName, baseURL *url.URL, apiKey string) *Provider {
@@ -73,4 +84,11 @@ func newProvider(name llm.ProviderName, baseURL *url.URL, apiKey string) *Provid
 		logger: logger,
 	}
 	return p
+}
+
+func defaultBaseURL(baseURL *url.URL, defaultBaseURL *url.URL) *url.URL {
+	if baseURL == nil {
+		return defaultBaseURL
+	}
+	return baseURL
 }

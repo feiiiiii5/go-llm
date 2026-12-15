@@ -57,6 +57,9 @@ func TestEmbeddingAlignment(t *testing.T) {
 					r, err := e.Embed(t.Context(), sample.texts)
 					if !sample.valid {
 						require.Error(t, err)
+						if sample.name == "short" {
+							require.ErrorIs(t, err, llm.ErrEmbeddingCountMismatch)
+						}
 						require.Nil(t, r)
 						return
 					}
