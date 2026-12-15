@@ -14,39 +14,49 @@ import (
 	"google.golang.org/genai"
 )
 
+// See [llm.Provider.NewTextEmbedder]
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
-	return &TextEmbedder{provider: p, model: model, dimension: int32(dimension)}
+	return &textEmbedder{provider: p, model: model, dimension: int32(dimension)}
 }
 
-type TextEmbedder struct {
+type textEmbedder struct {
 	provider  *Provider
 	model     string
 	dimension int32
 }
 
-func (e *TextEmbedder) Provider() llm.Provider {
-	return e.provider
+// See [llm.TextEmbedder.Provider]
+func (te *textEmbedder) Provider() llm.Provider {
+	return te.provider
 }
 
-func (e *TextEmbedder) ModelID() llm.ModelID {
-	return llm.ModelID{ProviderName: ProviderNameGoogle, ID: e.model}
+// See [llm.TextEmbedder.ModelID]
+func (te *textEmbedder) ModelID() llm.ModelID {
+	return newModelID(te.model)
 }
 
-func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+// See [llm.TextEmbedder.Embed]
+func (te *textEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+	if len(texts) == 0 {
+		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
+	}
 	contents := make([]*genai.Content, 0, len(texts))
 	for _, text := range texts {
 		contents = append(contents, genai.NewContentFromText(text, genai.RoleUser))
 	}
 	var outputDimensionality *int32
-	if e.dimension > 0 {
-		outputDimensionality = &e.dimension
+	if te.dimension > 0 {
+		outputDimensionality = &te.dimension
 	}
-	rsp, err := e.provider.client.Models.EmbedContent(ctx, e.model, contents, &genai.EmbedContentConfig{
-		TaskType:             "",
+	rsp, err := te.provider.client.Models.EmbedContent(ctx, te.model, contents, &genai.EmbedContentConfig{
+		TaskType:             "RETRIEVAL_DOCUMENT",
 		OutputDimensionality: outputDimensionality,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via Google GenAI provider (cause: %w)", err)
+	}
+	if len(texts) != len(rsp.Embeddings) {
+		return nil, llm.ErrEmbeddingCountMismatch
 	}
 	embeddings := make([][]float32, 0, len(rsp.Embeddings))
 	for _, embedding := range rsp.Embeddings {
@@ -54,7 +64,7 @@ func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedRes
 	}
 	response := &llm.EmbedResponse{
 		Embeddings: embeddings,
-		ModelID:    llm.ModelID{ProviderName: ProviderNameGoogle, ID: e.model},
+		ModelID:    llm.ModelID{ProviderName: ProviderNameGoogle, ID: te.model},
 	}
 	return response, nil
 }

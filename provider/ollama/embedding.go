@@ -14,37 +14,47 @@ import (
 	"github.com/tdrn-org/go-llm"
 )
 
+// See [llm.Provider.NewTextEmbedder]
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
-	return &TextEmbedder{provider: p, model: model, dimension: dimension}
+	return &textEmbedder{provider: p, model: model, dimension: dimension}
 }
 
-type TextEmbedder struct {
+type textEmbedder struct {
 	provider  *Provider
 	model     string
 	dimension int
 }
 
-func (e *TextEmbedder) Provider() llm.Provider {
-	return e.provider
+// See [llm.TextEmbedder.Provider]
+func (te *textEmbedder) Provider() llm.Provider {
+	return te.provider
 }
 
-func (e *TextEmbedder) ModelID() llm.ModelID {
-	return llm.ModelID{ProviderName: e.provider.name, ID: e.model}
+// See [llm.TextEmbedder.ModelID]
+func (te *textEmbedder) ModelID() llm.ModelID {
+	return te.provider.newModelID(te.model)
 }
 
-func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
-	req := &api.EmbedRequest{
-		Model:      e.model,
-		Input:      texts,
-		Dimensions: e.dimension,
+// See [llm.TextEmbedder.Embed]
+func (te *textEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+	if len(texts) == 0 {
+		return llm.EmptyEmbedResponse(te.provider.newModelID(te.model)), nil
 	}
-	rsp, err := e.provider.client.Embed(ctx, req)
+	req := &api.EmbedRequest{
+		Model:      te.model,
+		Input:      texts,
+		Dimensions: te.dimension,
+	}
+	rsp, err := te.provider.client.Embed(ctx, req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via Ollama provider (cause: %w)", err)
 	}
+	if len(texts) != len(rsp.Embeddings) {
+		return nil, llm.ErrEmbeddingCountMismatch
+	}
 	response := &llm.EmbedResponse{
 		Embeddings: rsp.Embeddings,
-		ModelID:    llm.ModelID{ProviderName: e.provider.name, ID: rsp.Model},
+		ModelID:    te.provider.newModelID(rsp.Model),
 	}
 	return response, nil
 }

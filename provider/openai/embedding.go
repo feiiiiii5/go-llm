@@ -14,40 +14,50 @@ import (
 	"github.com/tdrn-org/go-llm"
 )
 
+// See [llm.Provider.NewTextEmbedder]
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
-	return &TextEmbedder{provider: p, model: model, dimension: dimension}
+	return &textEmbedder{provider: p, model: model, dimension: dimension}
 }
 
-type TextEmbedder struct {
+type textEmbedder struct {
 	provider  *Provider
 	model     string
 	dimension int
 }
 
-func (e *TextEmbedder) Provider() llm.Provider {
-	return e.provider
+// See [llm.TextEmbedder.Provider]
+func (te *textEmbedder) Provider() llm.Provider {
+	return te.provider
 }
 
-func (e *TextEmbedder) ModelID() llm.ModelID {
-	return llm.ModelID{ProviderName: ProviderNameOpenAI, ID: e.model}
+// See [llm.TextEmbedder.ModelID]
+func (te *textEmbedder) ModelID() llm.ModelID {
+	return llm.ModelID{ProviderName: ProviderNameOpenAI, ID: te.model}
 }
 
-func (e *TextEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
-	rsp, err := e.provider.client.CreateEmbeddings(ctx, openai.EmbeddingRequest{
+// See [llm.TextEmbedder.Embed]
+func (te *textEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+	if len(texts) == 0 {
+		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
+	}
+	rsp, err := te.provider.client.CreateEmbeddings(ctx, openai.EmbeddingRequest{
 		Input:      texts,
-		Model:      openai.EmbeddingModel(e.model),
-		Dimensions: e.dimension,
+		Model:      openai.EmbeddingModel(te.model),
+		Dimensions: te.dimension,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via OpenAI provider (cause: %w)", err)
 	}
-	embeddings := make([][]float32, 0, len(rsp.Data))
+	if len(texts) != len(rsp.Data) {
+		return nil, llm.ErrEmbeddingCountMismatch
+	}
+	embeddings := make([][]float32, len(rsp.Data))
 	for _, embedding := range rsp.Data {
-		embeddings = append(embeddings, embedding.Embedding)
+		embeddings[embedding.Index] = embedding.Embedding
 	}
 	response := &llm.EmbedResponse{
 		Embeddings: embeddings,
-		ModelID:    llm.ModelID{ProviderName: ProviderNameOpenAI, ID: string(rsp.Model)},
+		ModelID:    newModelID(string(rsp.Model)),
 	}
 	return response, nil
 }
