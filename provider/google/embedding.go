@@ -14,6 +14,11 @@ import (
 	"google.golang.org/genai"
 )
 
+var embedPurposeMap map[llm.EmbedPurpose]string = map[llm.EmbedPurpose]string{
+	llm.EmbedPurposeRetrievalDocument: "RETRIEVAL_DOCUMENT",
+	llm.EmbedPurposeRetrievalQuery:    "RETRIEVAL_QUERY",
+}
+
 // See [llm.Provider.NewTextEmbedder]
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
 	return &textEmbedder{provider: p, model: model, dimension: int32(dimension)}
@@ -36,7 +41,7 @@ func (te *textEmbedder) ModelID() llm.ModelID {
 }
 
 // See [llm.TextEmbedder.Embed]
-func (te *textEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+func (te *textEmbedder) Embed(ctx context.Context, texts []string, purpose llm.EmbedPurpose) (*llm.EmbedResponse, error) {
 	if len(texts) == 0 {
 		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
 	}
@@ -49,7 +54,7 @@ func (te *textEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedRe
 		outputDimensionality = &te.dimension
 	}
 	rsp, err := te.provider.client.Models.EmbedContent(ctx, te.model, contents, &genai.EmbedContentConfig{
-		TaskType:             "RETRIEVAL_DOCUMENT",
+		TaskType:             embedPurposeMap[purpose],
 		OutputDimensionality: outputDimensionality,
 	})
 	if err != nil {

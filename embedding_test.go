@@ -28,7 +28,7 @@ func testTextEmbedder(t *testing.T, provider llm.Provider, model string, dimensi
 		return
 	}
 	embedder := provider.NewTextEmbedder(model, dimension)
-	embedding, err := embedder.Embed(t.Context(), []string{t.Name()})
+	embedding, err := embedder.Embed(t.Context(), []string{t.Name()}, llm.EmbedPurposeRetrievalDocument)
 	require.NoError(t, err)
 	require.Len(t, embedding.Embeddings, 1)
 	if dimension > 0 {

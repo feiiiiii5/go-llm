@@ -10,6 +10,18 @@ import (
 	"context"
 )
 
+// EmbedPurpose type defines the possible embedding purposes.
+type EmbedPurpose string
+
+const (
+	// EmbedPurposeRetrievalDocument is used to create a document based
+	// embedding suitable for later retrieving.
+	EmbedPurposeRetrievalDocument EmbedPurpose = "retrievel_document"
+	// EmbedPurposeRetrievalQuery is used to created embedding suitable
+	// for retrieving.
+	EmbedPurposeRetrievalQuery EmbedPurpose = "retrievel_query"
+)
+
 // EmbedResponse defines the result of an embed call.
 type EmbedResponse struct {
 	// Embeddings contains the LLM generated embeddings.
@@ -31,5 +43,5 @@ type TextEmbedder interface {
 	// ModelID gets the model id used for this instance.
 	ModelID() ModelID
 	// Embed generates the embeddings for the given input.
-	Embed(ctx context.Context, texts []string) (*EmbedResponse, error)
+	Embed(ctx context.Context, texts []string, purpose EmbedPurpose) (*EmbedResponse, error)
 }

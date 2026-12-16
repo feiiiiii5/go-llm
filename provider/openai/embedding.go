@@ -36,7 +36,7 @@ func (te *textEmbedder) ModelID() llm.ModelID {
 }
 
 // See [llm.TextEmbedder.Embed]
-func (te *textEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+func (te *textEmbedder) Embed(ctx context.Context, texts []string, _ llm.EmbedPurpose) (*llm.EmbedResponse, error) {
 	if len(texts) == 0 {
 		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
 	}
