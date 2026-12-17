@@ -36,21 +36,41 @@ func (te *textEmbedder) ModelID() llm.ModelID {
 }
 
 // See [llm.TextEmbedder.Embed]
-func (te *textEmbedder) Embed(ctx context.Context, texts []string, _ llm.EmbedPurpose) (*llm.EmbedResponse, error) {
+func (te *textEmbedder) Embed(ctx context.Context, texts []string, _ llm.EmbedPurpose, options ...llm.EmbedOption) (*llm.EmbedResponse, error) {
 	if len(texts) == 0 {
 		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
 	}
-	rsp, err := te.provider.client.CreateEmbeddings(ctx, openai.EmbeddingRequest{
-		Input:      texts,
-		Model:      openai.EmbeddingModel(te.model),
-		Dimensions: te.dimension,
-	})
+	req, err := te.newTextEmbedRequest(texts, options...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create embedding request for OpenAI provider (cause: %w)", err)
+	}
+	rsp, err := te.provider.client.CreateEmbeddings(ctx, *req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via OpenAI provider (cause: %w)", err)
 	}
 	if len(texts) != len(rsp.Data) {
 		return nil, llm.ErrEmbeddingCountMismatch
 	}
+	response := te.newTextEmbedResponse(&rsp)
+	return response, nil
+}
+
+func (te *textEmbedder) newTextEmbedRequest(texts []string, options ...llm.EmbedOption) (*openai.EmbeddingRequest, error) {
+	request := &openai.EmbeddingRequest{
+		Input:      texts,
+		Model:      openai.EmbeddingModel(te.model),
+		Dimensions: te.dimension,
+	}
+	for _, option := range options {
+		err := option.Apply(te, request)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return request, nil
+}
+
+func (te *textEmbedder) newTextEmbedResponse(rsp *openai.EmbeddingResponse) *llm.EmbedResponse {
 	embeddings := make([][]float32, len(rsp.Data))
 	for _, embedding := range rsp.Data {
 		embeddings[embedding.Index] = embedding.Embedding
@@ -59,5 +79,5 @@ func (te *textEmbedder) Embed(ctx context.Context, texts []string, _ llm.EmbedPu
 		Embeddings: embeddings,
 		ModelID:    newModelID(string(rsp.Model)),
 	}
-	return response, nil
+	return response
 }

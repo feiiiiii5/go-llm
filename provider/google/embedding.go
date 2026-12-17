@@ -41,35 +41,55 @@ func (te *textEmbedder) ModelID() llm.ModelID {
 }
 
 // See [llm.TextEmbedder.Embed]
-func (te *textEmbedder) Embed(ctx context.Context, texts []string, purpose llm.EmbedPurpose) (*llm.EmbedResponse, error) {
+func (te *textEmbedder) Embed(ctx context.Context, texts []string, purpose llm.EmbedPurpose, options ...llm.EmbedOption) (*llm.EmbedResponse, error) {
 	if len(texts) == 0 {
 		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
 	}
-	contents := make([]*genai.Content, 0, len(texts))
-	for _, text := range texts {
-		contents = append(contents, genai.NewContentFromText(text, genai.RoleUser))
+	contents, config, err := te.newTextEmbedRequest(texts, purpose, options...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create embedding config for Google GenAI provider (cause: %w)", err)
 	}
-	var outputDimensionality *int32
-	if te.dimension > 0 {
-		outputDimensionality = &te.dimension
-	}
-	rsp, err := te.provider.client.Models.EmbedContent(ctx, te.model, contents, &genai.EmbedContentConfig{
-		TaskType:             embedPurposeMap[purpose],
-		OutputDimensionality: outputDimensionality,
-	})
+	rsp, err := te.provider.client.Models.EmbedContent(ctx, te.model, contents, config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via Google GenAI provider (cause: %w)", err)
 	}
 	if len(texts) != len(rsp.Embeddings) {
 		return nil, llm.ErrEmbeddingCountMismatch
 	}
+	response := te.newTextEmbedResponse(rsp)
+	return response, nil
+}
+
+func (te *textEmbedder) newTextEmbedRequest(texts []string, purpose llm.EmbedPurpose, options ...llm.EmbedOption) ([]*genai.Content, *genai.EmbedContentConfig, error) {
+	var outputDimensionality *int32
+	if te.dimension > 0 {
+		outputDimensionality = &te.dimension
+	}
+	config := &genai.EmbedContentConfig{
+		TaskType:             embedPurposeMap[purpose],
+		OutputDimensionality: outputDimensionality,
+	}
+	for _, option := range options {
+		err := option.Apply(te, config)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	contents := make([]*genai.Content, 0, len(texts))
+	for _, text := range texts {
+		contents = append(contents, genai.NewContentFromText(text, genai.RoleUser))
+	}
+	return contents, config, nil
+}
+
+func (te *textEmbedder) newTextEmbedResponse(rsp *genai.EmbedContentResponse) *llm.EmbedResponse {
 	embeddings := make([][]float32, 0, len(rsp.Embeddings))
 	for _, embedding := range rsp.Embeddings {
 		embeddings = append(embeddings, embedding.Values)
 	}
 	response := &llm.EmbedResponse{
 		Embeddings: embeddings,
-		ModelID:    llm.ModelID{ProviderName: ProviderNameGoogle, ID: te.model},
+		ModelID:    newModelID(te.model),
 	}
-	return response, nil
+	return response
 }

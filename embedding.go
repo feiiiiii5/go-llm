@@ -22,6 +22,10 @@ const (
 	EmbedPurposeRetrievalQuery EmbedPurpose = "retrievel_query"
 )
 
+type EmbedOption interface {
+	Apply(embedder Embedder, req any) error
+}
+
 // EmbedResponse defines the result of an embed call.
 type EmbedResponse struct {
 	// Embeddings contains the LLM generated embeddings.
@@ -36,12 +40,17 @@ func EmptyEmbedResponse(modelID ModelID) *EmbedResponse {
 	return &EmbedResponse{Embeddings: [][]float32{}, ModelID: modelID}
 }
 
-// TextEmbedder defines the interface for a text embedding generator.
-type TextEmbedder interface {
+// TextEmbedder defines the common interface for all embedding generators.
+type Embedder interface {
 	// Provider gets the [Provider] of this instance.
 	Provider() Provider
 	// ModelID gets the model id used for this instance.
 	ModelID() ModelID
+}
+
+// TextEmbedder defines the interface for a text embedding generator.
+type TextEmbedder interface {
+	Embedder
 	// Embed generates the embeddings for the given input.
-	Embed(ctx context.Context, texts []string, purpose EmbedPurpose) (*EmbedResponse, error)
+	Embed(ctx context.Context, texts []string, purpose EmbedPurpose, options ...EmbedOption) (*EmbedResponse, error)
 }

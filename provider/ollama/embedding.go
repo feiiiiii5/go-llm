@@ -36,14 +36,13 @@ func (te *textEmbedder) ModelID() llm.ModelID {
 }
 
 // See [llm.TextEmbedder.Embed]
-func (te *textEmbedder) Embed(ctx context.Context, texts []string, _ llm.EmbedPurpose) (*llm.EmbedResponse, error) {
+func (te *textEmbedder) Embed(ctx context.Context, texts []string, _ llm.EmbedPurpose, options ...llm.EmbedOption) (*llm.EmbedResponse, error) {
 	if len(texts) == 0 {
 		return llm.EmptyEmbedResponse(te.provider.newModelID(te.model)), nil
 	}
-	req := &api.EmbedRequest{
-		Model:      te.model,
-		Input:      texts,
-		Dimensions: te.dimension,
+	req, err := te.newTextEmbedRequest(texts, options...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create embedding request for Ollama provider (cause: %w)", err)
 	}
 	rsp, err := te.provider.client.Embed(ctx, req)
 	if err != nil {
@@ -52,9 +51,29 @@ func (te *textEmbedder) Embed(ctx context.Context, texts []string, _ llm.EmbedPu
 	if len(texts) != len(rsp.Embeddings) {
 		return nil, llm.ErrEmbeddingCountMismatch
 	}
+	response := te.newTextEmbedResponse(rsp)
+	return response, nil
+}
+
+func (te *textEmbedder) newTextEmbedRequest(texts []string, options ...llm.EmbedOption) (*api.EmbedRequest, error) {
+	request := &api.EmbedRequest{
+		Model:      te.model,
+		Input:      texts,
+		Dimensions: te.dimension,
+	}
+	for _, option := range options {
+		err := option.Apply(te, request)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return request, nil
+}
+
+func (te *textEmbedder) newTextEmbedResponse(rsp *api.EmbedResponse) *llm.EmbedResponse {
 	response := &llm.EmbedResponse{
 		Embeddings: rsp.Embeddings,
 		ModelID:    te.provider.newModelID(rsp.Model),
 	}
-	return response, nil
+	return response
 }
