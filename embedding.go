@@ -14,12 +14,12 @@ import (
 type EmbedPurpose string
 
 const (
-	// EmbedPurposeRetrievalDocument is used to create a document based
-	// embedding suitable for later retrieving.
-	EmbedPurposeRetrievalDocument EmbedPurpose = "retrievel_document"
-	// EmbedPurposeRetrievalQuery is used to created embedding suitable
+	// EmbedPurposeRetrievalDocument is used to create document based
+	// embeddings suitable for later retrievals.
+	EmbedPurposeRetrievalDocument EmbedPurpose = "retrieval_document"
+	// EmbedPurposeRetrievalQuery is used to create embeddings suitable
 	// for retrieving.
-	EmbedPurposeRetrievalQuery EmbedPurpose = "retrievel_query"
+	EmbedPurposeRetrievalQuery EmbedPurpose = "retrieval_query"
 )
 
 type EmbedOption interface {
