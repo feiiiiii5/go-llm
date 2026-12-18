@@ -33,6 +33,7 @@ type Provider struct {
 // LLM services via the given API key.
 func NewProvider(ctx context.Context, apiKey string) (*Provider, error) {
 	logger := slog.With(slog.String("provider", ProviderNameGoogle.String()))
+	logger.Info("creating provider...")
 	clientConfig := &genai.ClientConfig{
 		APIKey:  apiKey,
 		Backend: genai.BackendGeminiAPI,

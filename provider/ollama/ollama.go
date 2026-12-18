@@ -71,6 +71,7 @@ func NewCloudProvider(baseURL *url.URL, apiKey string) (*Provider, error) {
 
 func newProvider(name llm.ProviderName, baseURL *url.URL, apiKey string) *Provider {
 	logger := slog.With(slog.String("provider", name.String()), slog.String("baseURL", baseURL.String()))
+	logger.Info("creating provider...")
 	httpClient := &http.Client{}
 	if apiKey != "" {
 		httpClient.Transport = &authorizationTransport{
@@ -86,7 +87,7 @@ func newProvider(name llm.ProviderName, baseURL *url.URL, apiKey string) *Provid
 	return p
 }
 
-func defaultBaseURL(baseURL *url.URL, defaultBaseURL *url.URL) *url.URL {
+func defaultBaseURL(baseURL, defaultBaseURL *url.URL) *url.URL {
 	if baseURL == nil {
 		return defaultBaseURL
 	}

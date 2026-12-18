@@ -32,6 +32,7 @@ type Provider struct {
 // LLM services via the given URL and API key.
 func NewProvider(baseURL *url.URL, apiKey string) (*Provider, error) {
 	logger := slog.With(slog.String("provider", ProviderNameOpenAI.String()), slog.String("baseURL", baseURL.String()))
+	logger.Info("creating provider...")
 	clientConfig := openai.DefaultConfig(apiKey)
 	clientConfig.BaseURL = baseURL.String()
 	p := &Provider{

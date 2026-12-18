@@ -9,6 +9,7 @@ package google
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/tdrn-org/go-llm"
 	"google.golang.org/genai"
@@ -21,13 +22,16 @@ var embedPurposeMap map[llm.EmbedPurpose]string = map[llm.EmbedPurpose]string{
 
 // See [llm.Provider.NewTextEmbedder]
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
-	return &textEmbedder{provider: p, model: model, dimension: int32(dimension)}
+	dimension32 := int32(dimension)
+	logger := p.logger.With(slog.String("model", model), slog.Int("dimension", int(dimension32)))
+	return &textEmbedder{provider: p, model: model, dimension: dimension32, logger: logger}
 }
 
 type textEmbedder struct {
 	provider  *Provider
 	model     string
 	dimension int32
+	logger    *slog.Logger
 }
 
 // See [llm.TextEmbedder.Provider]
@@ -43,8 +47,10 @@ func (te *textEmbedder) ModelID() llm.ModelID {
 // See [llm.TextEmbedder.Embed]
 func (te *textEmbedder) Embed(ctx context.Context, texts []string, purpose llm.EmbedPurpose, options ...llm.EmbedOption) (*llm.EmbedResponse, error) {
 	if len(texts) == 0 {
+		te.logger.Info("generating empty text embedding")
 		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
 	}
+	te.logger.Info("generating text embedding(s)...", slog.Int("len", len(texts)))
 	contents, config, err := te.newTextEmbedRequest(texts, purpose, options...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding config for Google GenAI provider (cause: %w)", err)
@@ -57,6 +63,7 @@ func (te *textEmbedder) Embed(ctx context.Context, texts []string, purpose llm.E
 		return nil, llm.ErrEmbeddingCountMismatch
 	}
 	response := te.newTextEmbedResponse(rsp)
+	te.logger.Info("text embedding(s) generated", slog.String("responseModel", response.ModelID.ID))
 	return response, nil
 }
 
