@@ -54,7 +54,7 @@ func TestEmbeddingAlignment(t *testing.T) {
 					if tc.name == "Google" { // Gemini expects a path-qualified model.
 						e = p.NewTextEmbedder("models/requested", 8)
 					}
-					r, err := e.Embed(t.Context(), sample.texts)
+					r, err := e.Embed(t.Context(), sample.texts, llm.EmbedPurposeRetrievalDocument)
 					if !sample.valid {
 						require.Error(t, err)
 						if sample.name == "short" {
@@ -100,7 +100,7 @@ func TestOpenAIEmbeddingIndexRejection(t *testing.T) {
 			require.NoError(t, err)
 			p, err := openai.NewProvider(u, "test-key")
 			require.NoError(t, err)
-			got, err := p.NewTextEmbedder("requested", 1).Embed(t.Context(), []string{"one", "two"})
+			got, err := p.NewTextEmbedder("requested", 1).Embed(t.Context(), []string{"one", "two"}, llm.EmbedPurposeRetrievalDocument)
 			require.ErrorContains(t, err, "embedding index")
 			require.Nil(t, got)
 		})

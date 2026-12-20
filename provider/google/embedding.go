@@ -9,21 +9,30 @@ package google
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/tdrn-org/go-llm"
 	"github.com/tdrn-org/go-llm/internal/embedding"
 	"google.golang.org/genai"
 )
 
+var embedPurposeMap map[llm.EmbedPurpose]string = map[llm.EmbedPurpose]string{
+	llm.EmbedPurposeRetrievalDocument: "RETRIEVAL_DOCUMENT",
+	llm.EmbedPurposeRetrievalQuery:    "RETRIEVAL_QUERY",
+}
+
 // See [llm.Provider.NewTextEmbedder]
 func (p *Provider) NewTextEmbedder(model string, dimension int) llm.TextEmbedder {
-	return &textEmbedder{provider: p, model: model, dimension: int32(dimension)}
+	dimension32 := int32(dimension)
+	logger := p.logger.With(slog.String("model", model), slog.Int("dimension", int(dimension32)))
+	return &textEmbedder{provider: p, model: model, dimension: dimension32, logger: logger}
 }
 
 type textEmbedder struct {
 	provider  *Provider
 	model     string
 	dimension int32
+	logger    *slog.Logger
 }
 
 // See [llm.TextEmbedder.Provider]
@@ -37,28 +46,54 @@ func (te *textEmbedder) ModelID() llm.ModelID {
 }
 
 // See [llm.TextEmbedder.Embed]
-func (te *textEmbedder) Embed(ctx context.Context, texts []string) (*llm.EmbedResponse, error) {
+func (te *textEmbedder) Embed(ctx context.Context, texts []string, purpose llm.EmbedPurpose, options ...llm.EmbedOption) (*llm.EmbedResponse, error) {
 	if len(texts) == 0 {
+		te.logger.Info("generating empty text embedding")
 		return llm.EmptyEmbedResponse(newModelID(te.model)), nil
 	}
-	contents := make([]*genai.Content, 0, len(texts))
-	for _, text := range texts {
-		contents = append(contents, genai.NewContentFromText(text, genai.RoleUser))
+	te.logger.Info("generating text embedding(s)...", slog.Int("len", len(texts)))
+	contents, config, err := te.newTextEmbedRequest(texts, purpose, options...)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create embedding config for Google GenAI provider (cause: %w)", err)
 	}
-	var outputDimensionality *int32
-	if te.dimension > 0 {
-		outputDimensionality = &te.dimension
-	}
-	rsp, err := te.provider.client.Models.EmbedContent(ctx, te.model, contents, &genai.EmbedContentConfig{
-		TaskType:             "RETRIEVAL_DOCUMENT",
-		OutputDimensionality: outputDimensionality,
-	})
+	rsp, err := te.provider.client.Models.EmbedContent(ctx, te.model, contents, config)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create embedding via Google GenAI provider (cause: %w)", err)
 	}
 	if len(texts) != len(rsp.Embeddings) {
 		return nil, llm.ErrEmbeddingCountMismatch
 	}
+	response, err := te.newTextEmbedResponse(rsp)
+	if err != nil {
+		return nil, err
+	}
+	te.logger.Info("text embedding(s) generated", slog.String("responseModel", response.ModelID.ID))
+	return response, nil
+}
+
+func (te *textEmbedder) newTextEmbedRequest(texts []string, purpose llm.EmbedPurpose, options ...llm.EmbedOption) ([]*genai.Content, *genai.EmbedContentConfig, error) {
+	var outputDimensionality *int32
+	if te.dimension > 0 {
+		outputDimensionality = &te.dimension
+	}
+	config := &genai.EmbedContentConfig{
+		TaskType:             embedPurposeMap[purpose],
+		OutputDimensionality: outputDimensionality,
+	}
+	for _, option := range options {
+		err := option.Apply(te, config)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	contents := make([]*genai.Content, 0, len(texts))
+	for _, text := range texts {
+		contents = append(contents, genai.NewContentFromText(text, genai.RoleUser))
+	}
+	return contents, config, nil
+}
+
+func (te *textEmbedder) newTextEmbedResponse(rsp *genai.EmbedContentResponse) (*llm.EmbedResponse, error) {
 	embeddings := make([][]float32, len(rsp.Embeddings))
 	for i, item := range rsp.Embeddings {
 		if item != nil {
